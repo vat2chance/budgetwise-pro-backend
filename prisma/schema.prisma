@@ -1,0 +1,251 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id                String    @id @default(cuid())
+  email             String    @unique
+  name              String?
+  passwordHash      String
+  emailVerified     Boolean   @default(false)
+  emailVerificationToken String?
+  passwordResetToken String?
+  passwordResetExpires DateTime?
+  
+  // Subscription fields
+  subscriptionStatus SubscriptionStatus @default(FREE)
+  subscriptionPlan   String?
+  stripeCustomerId   String?   @unique
+  subscriptionEndDate DateTime?
+  trialEndDate       DateTime?
+  
+  // Profile fields
+  avatar            String?
+  timezone          String?   @default("UTC")
+  currency          String?   @default("USD")
+  language          String?   @default("en")
+  
+  // Timestamps
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+  lastLoginAt       DateTime?
+  
+  // Relations
+  budgets           Budget[]
+  transactions      Transaction[]
+  categories        Category[]
+  accounts          Account[]
+  goals             Goal[]
+  reports           Report[]
+  
+  @@map("users")
+}
+
+model Category {
+  id          String    @id @default(cuid())
+  name        String
+  type        CategoryType
+  color       String?   @default("#3B82F6")
+  icon        String?
+  isDefault   Boolean   @default(false)
+  
+  // Budget relation
+  budgetId    String?
+  budget      Budget?   @relation(fields: [budgetId], references: [id], onDelete: SetNull)
+  
+  // User relation
+  userId      String
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  
+  // Transaction relations
+  transactions Transaction[]
+  
+  // Timestamps
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+  
+  @@unique([userId, name, type])
+  @@map("categories")
+}
+
+model Budget {
+  id          String    @id @default(cuid())
+  name        String
+  amount      Decimal   @db.Decimal(10, 2)
+  spent       Decimal   @db.Decimal(10, 2) @default(0)
+  remaining   Decimal   @db.Decimal(10, 2)
+  period      BudgetPeriod
+  startDate   DateTime
+  endDate     DateTime?
+  isActive    Boolean   @default(true)
+  notes       String?
+  
+  // User relation
+  userId      String
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  
+  // Category relations
+  categories  Category[]
+  
+  // Transaction relations
+  transactions Transaction[]
+  
+  // Timestamps
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+  
+  @@map("budgets")
+}
+
+model Transaction {
+  id          String    @id @default(cuid())
+  amount      Decimal   @db.Decimal(10, 2)
+  type        TransactionType
+  description String?
+  date        DateTime
+  isRecurring Boolean   @default(false)
+  recurringPattern String?
+  
+  // Category relation
+  categoryId  String?
+  category    Category? @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  
+  // Budget relation
+  budgetId    String?
+  budget      Budget?   @relation(fields: [budgetId], references: [id], onDelete: SetNull)
+  
+  // Account relation
+  accountId   String?
+  account     Account?  @relation(fields: [accountId], references: [id], onDelete: SetNull)
+  
+  // User relation
+  userId      String
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  
+  // Timestamps
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+  
+  @@map("transactions")
+}
+
+model Account {
+  id          String    @id @default(cuid())
+  name        String
+  type        AccountType
+  balance     Decimal   @db.Decimal(10, 2) @default(0)
+  currency    String    @default("USD")
+  isActive    Boolean   @default(true)
+  notes       String?
+  
+  // User relation
+  userId      String
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  
+  // Transaction relations
+  transactions Transaction[]
+  
+  // Timestamps
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+  
+  @@map("accounts")
+}
+
+model Goal {
+  id          String    @id @default(cuid())
+  name        String
+  targetAmount Decimal  @db.Decimal(10, 2)
+  currentAmount Decimal @db.Decimal(10, 2) @default(0)
+  targetDate   DateTime?
+  isCompleted  Boolean  @default(false)
+  notes        String?
+  
+  // User relation
+  userId      String
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  
+  // Timestamps
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+  
+  @@map("goals")
+}
+
+model Report {
+  id          String    @id @default(cuid())
+  name        String
+  type        ReportType
+  parameters  Json?
+  generatedAt DateTime  @default(now())
+  
+  // User relation
+  userId      String
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  
+  @@map("reports")
+}
+
+model SubscriptionPlan {
+  id              String    @id @default(cuid())
+  name            String    @unique
+  price           Decimal   @db.Decimal(10, 2)
+  interval        String    // monthly, yearly
+  stripePriceId   String    @unique
+  features        String[]
+  isActive        Boolean   @default(true)
+  
+  @@map("subscription_plans")
+}
+
+// Enums
+enum SubscriptionStatus {
+  FREE
+  BASIC
+  PRO
+  ENTERPRISE
+}
+
+enum CategoryType {
+  INCOME
+  EXPENSE
+  TRANSFER
+}
+
+enum BudgetPeriod {
+  DAILY
+  WEEKLY
+  MONTHLY
+  YEARLY
+}
+
+enum TransactionType {
+  INCOME
+  EXPENSE
+  TRANSFER
+}
+
+enum AccountType {
+  CHECKING
+  SAVINGS
+  CREDIT_CARD
+  INVESTMENT
+  CASH
+  OTHER
+}
+
+enum ReportType {
+  SPENDING_ANALYSIS
+  BUDGET_VS_ACTUAL
+  INCOME_ANALYSIS
+  NET_WORTH
+  CUSTOM
+}
